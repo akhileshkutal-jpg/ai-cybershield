@@ -21,6 +21,7 @@ from auth import (
     init_db,
     log_event,
     logout_current,
+    make_session_token,
     require_role,
 )
 from detector import BehavioralDetector
@@ -120,6 +121,20 @@ def background_loop():
         except Exception as exc:
             print("Pipeline error:", exc)
         time.sleep(2)
+
+
+@app.after_request
+def refresh_session_cookie(response):
+    """Extend the 10-minute idle timeout across active requests."""
+    sess = getattr(request, "current_user", None)
+    if sess and response.status_code < 400:
+        response.set_cookie(
+            "cs_token",
+            make_session_token(sess["username"], sess["role"]),
+            httponly=True,
+            samesite="Lax",
+        )
+    return response
 
 
 @app.route("/manifest.json")
@@ -281,6 +296,9 @@ def api_simulate():
     data = request.get_json(silent=True) or {}
     mode = data.get("mode", "")
     msg = trigger_simulation(mode)
+    # Run pipeline immediately so serverless hosts (e.g. Vercel) reflect the simulation right away
+    time.sleep(0.3)
+    run_pipeline_once()
     return jsonify({"ok": True, "message": msg})
 
 

@@ -121,7 +121,10 @@ def _send_push_alert(score, reason_text, action_summary):
             except Exception:
                 pass
 
-    threading.Thread(target=worker, daemon=True).start()
+    if os.environ.get("VERCEL"):
+        worker()
+    else:
+        threading.Thread(target=worker, daemon=True).start()
 
 
 def handle_response(risk_result, detection, snapshot):

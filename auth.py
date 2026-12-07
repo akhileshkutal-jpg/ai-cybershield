@@ -15,6 +15,7 @@ import threading
 import time
 
 from flask import jsonify, request
+from itsdangerous import BadSignature, SignatureExpired, URLSafeTimedSerializer
 from werkzeug.security import check_password_hash, generate_password_hash
 
 DB_PATH = (
@@ -22,6 +23,8 @@ DB_PATH = (
     if os.environ.get("VERCEL")
     else os.path.join(os.path.dirname(os.path.abspath(__file__)), "cybershield.db")
 )
+SECRET_KEY = os.environ.get("SECRET_KEY", "ai-cybershield-zero-trust-key")
+serializer = URLSafeTimedSerializer(SECRET_KEY)
 SESSION_TIMEOUT = 600   # 10 minutes of inactivity
 LOCK_DURATION = 120     # 2 minutes account lock after 3 failed logins
 MAX_FAILED = 3
@@ -192,13 +195,13 @@ def authenticate(username, password):
             return None, None, "Account locked for 2 minutes after 3 failed attempts."
         return None, None, "Invalid username or password."
 
-    # Clear recent failures on successful login and store session in SQLite
+    # Clear recent failures on successful login and create signed session token
     login_tracker[username] = {"failures": [], "locked_until": 0}
-    token = secrets.token_hex(24)
+    token = make_session_token(row["username"], row["role"])
     with db_lock:
         conn = get_db()
         conn.execute(
-            "INSERT INTO sessions (token, username, role, last_active) VALUES (?, ?, ?, ?)",
+            "INSERT OR REPLACE INTO sessions (token, username, role, last_active) VALUES (?, ?, ?, ?)",
             (token, row["username"], row["role"], time.time()),
         )
         conn.commit()
@@ -206,8 +209,13 @@ def authenticate(username, password):
     return token, row["role"], None
 
 
+def make_session_token(username, role):
+    """Create an HMAC-signed token valid across serverless instances."""
+    return serializer.dumps({"username": username, "role": role})
+
+
 def get_current_session():
-    """Validate token from cookie or Authorization header against SQLite; enforce 10-min timeout."""
+    """Verify signed token (works across Vercel instances) and 10-min timeout."""
     token = request.cookies.get("cs_token")
     if not token:
         auth_header = request.headers.get("Authorization", "")
@@ -217,34 +225,19 @@ def get_current_session():
     if not token:
         return None, "Missing or invalid session"
 
-    with db_lock:
-        conn = get_db()
-        row = conn.execute(
-            "SELECT token, username, role, last_active FROM sessions WHERE token = ?",
-            (token,),
-        ).fetchone()
-        if not row:
-            conn.close()
-            return None, "Missing or invalid session"
+    try:
+        data = serializer.loads(token, max_age=SESSION_TIMEOUT)
+    except SignatureExpired:
+        return None, "Session expired after 10 minutes of inactivity"
+    except BadSignature:
+        return None, "Missing or invalid session"
 
-        now = time.time()
-        if now - row["last_active"] > SESSION_TIMEOUT:
-            conn.execute("DELETE FROM sessions WHERE token = ?", (token,))
-            conn.commit()
-            conn.close()
-            return None, "Session expired after 10 minutes of inactivity"
+    username = data["username"]
+    role = data["role"]
+    if is_locked(username):
+        return None, "Account is locked"
 
-        if is_locked(row["username"]):
-            conn.execute("DELETE FROM sessions WHERE token = ?", (token,))
-            conn.commit()
-            conn.close()
-            return None, "Account is locked"
-
-        conn.execute("UPDATE sessions SET last_active = ? WHERE token = ?", (now, token))
-        conn.commit()
-        conn.close()
-
-    return {"username": row["username"], "role": row["role"], "last_active": now}, None
+    return {"username": username, "role": role, "last_active": time.time()}, None
 
 
 def logout_current():
