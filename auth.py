@@ -27,7 +27,6 @@ LOCK_DURATION = 120     # 2 minutes account lock after 3 failed logins
 MAX_FAILED = 3
 
 db_lock = threading.Lock()
-sessions = {}           # token -> {"username": str, "role": str, "last_active": float}
 login_tracker = {}      # username -> {"failures": [timestamps], "locked_until": float}
 
 
@@ -62,6 +61,16 @@ def init_db():
                 level TEXT NOT NULL,
                 reason TEXT NOT NULL,
                 action_taken TEXT NOT NULL
+            )
+            """
+        )
+        conn.execute(
+            """
+            CREATE TABLE IF NOT EXISTS sessions (
+                token TEXT PRIMARY KEY,
+                username TEXT NOT NULL,
+                role TEXT NOT NULL,
+                last_active REAL NOT NULL
             )
             """
         )
@@ -106,12 +115,14 @@ def is_locked(username):
 
 
 def lock_user(username, duration=LOCK_DURATION):
-    """Lock an account and invalidate its active sessions."""
+    """Lock an account and invalidate its persistent sessions in SQLite."""
     state = login_tracker.setdefault(username, {"failures": [], "locked_until": 0})
     state["locked_until"] = time.time() + duration
-    for tok in list(sessions.keys()):
-        if sessions[tok]["username"] == username:
-            sessions.pop(tok, None)
+    with db_lock:
+        conn = get_db()
+        conn.execute("DELETE FROM sessions WHERE username = ?", (username,))
+        conn.commit()
+        conn.close()
 
 
 def unlock_all_users():
@@ -181,46 +192,70 @@ def authenticate(username, password):
             return None, None, "Account locked for 2 minutes after 3 failed attempts."
         return None, None, "Invalid username or password."
 
-    # Clear recent failures on successful login
+    # Clear recent failures on successful login and store session in SQLite
     login_tracker[username] = {"failures": [], "locked_until": 0}
     token = secrets.token_hex(24)
-    sessions[token] = {
-        "username": row["username"],
-        "role": row["role"],
-        "last_active": time.time(),
-    }
+    with db_lock:
+        conn = get_db()
+        conn.execute(
+            "INSERT INTO sessions (token, username, role, last_active) VALUES (?, ?, ?, ?)",
+            (token, row["username"], row["role"], time.time()),
+        )
+        conn.commit()
+        conn.close()
     return token, row["role"], None
 
 
 def get_current_session():
-    """Validate token from cookie or Authorization header; enforce 10-min timeout."""
+    """Validate token from cookie or Authorization header against SQLite; enforce 10-min timeout."""
     token = request.cookies.get("cs_token")
     if not token:
         auth_header = request.headers.get("Authorization", "")
         if auth_header.startswith("Bearer "):
             token = auth_header[7:].strip()
 
-    if not token or token not in sessions:
+    if not token:
         return None, "Missing or invalid session"
 
-    sess = sessions[token]
-    if time.time() - sess["last_active"] > SESSION_TIMEOUT:
-        sessions.pop(token, None)
-        return None, "Session expired after 10 minutes of inactivity"
+    with db_lock:
+        conn = get_db()
+        row = conn.execute(
+            "SELECT token, username, role, last_active FROM sessions WHERE token = ?",
+            (token,),
+        ).fetchone()
+        if not row:
+            conn.close()
+            return None, "Missing or invalid session"
 
-    if is_locked(sess["username"]):
-        sessions.pop(token, None)
-        return None, "Account is locked"
+        now = time.time()
+        if now - row["last_active"] > SESSION_TIMEOUT:
+            conn.execute("DELETE FROM sessions WHERE token = ?", (token,))
+            conn.commit()
+            conn.close()
+            return None, "Session expired after 10 minutes of inactivity"
 
-    sess["last_active"] = time.time()
-    return sess, None
+        if is_locked(row["username"]):
+            conn.execute("DELETE FROM sessions WHERE token = ?", (token,))
+            conn.commit()
+            conn.close()
+            return None, "Account is locked"
+
+        conn.execute("UPDATE sessions SET last_active = ? WHERE token = ?", (now, token))
+        conn.commit()
+        conn.close()
+
+    return {"username": row["username"], "role": row["role"], "last_active": now}, None
 
 
 def logout_current():
-    """Remove the current session token."""
+    """Remove the current session token from SQLite."""
     token = request.cookies.get("cs_token")
     if token:
-        sessions.pop(token, None)
+        with db_lock:
+            conn = get_db()
+            conn.execute("DELETE FROM sessions WHERE token = ?", (token,))
+            conn.commit()
+            conn.close()
 
 
 def require_role(*allowed_roles):

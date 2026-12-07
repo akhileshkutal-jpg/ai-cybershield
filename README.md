@@ -9,7 +9,7 @@ Intelligent Autonomous Zero-Trust Cyber Defense Platform with AI Behavioral Thre
 - `detector.py` — Behavioral baseline (~60s / 30 samples), Z-score (`> 3`) anomaly detection, and `scikit-learn` `IsolationForest` (with automatic Z-score fallback).
 - `risk.py` — Configurable risk scoring engine (`0–100` -> Low / Medium / High).
 - `response.py` — Autonomous response (Low: log, Medium: alert, High: terminate unsafe process + firewall IP block/simulate + lock user session) and manual admin unlock.
-- `auth.py` — Zero-Trust access control (`werkzeug` password hashes, `@require_role` per-request check, 10-min idle session timeout, 2-min lock after 3 failed logins) and SQLite `events` logging.
+- `auth.py` — Zero-Trust access control (`werkzeug` password hashes, `@require_role` per-request check, persistent SQLite `sessions`, 10-min idle session timeout, 2-min lock after 3 failed logins) and SQLite `events` logging.
 - `simulate.py` — Safe, self-terminating attack simulations (`cpu_spike`, `failed_logins`, `suspicious_conn`, `full_attack`).
 - `templates/login.html` & `templates/index.html` — Mobile-responsive admin UI and PWA dashboard.
 - `requirements.txt` — `flask`, `psutil`, `werkzeug`, `scikit-learn`.
@@ -30,6 +30,13 @@ Intelligent Autonomous Zero-Trust Cyber Defense Platform with AI Behavioral Thre
 3. Open in browser:
    - **Laptop:** `http://127.0.0.1:5050`
    - **Phone (same Wi-Fi):** open the `http://<local-ip>:5050` URL printed in the terminal at startup (and optionally **Add to Home Screen** as a PWA).
+
+### Optional Real-Time Push Alerts (High Risk)
+
+Set environment variables before running `python app.py` (or in Vercel Project Settings) to receive instant phone/chat notifications on **High** risk events:
+
+- **Discord / Slack / Webhook:** `export CYBERSHIELD_WEBHOOK_URL="https://..."`
+- **Telegram Bot:** `export TELEGRAM_BOT_TOKEN="..."` and `export TELEGRAM_CHAT_ID="..."`
 
 ## Default Logins (Zero-Trust Roles)
 

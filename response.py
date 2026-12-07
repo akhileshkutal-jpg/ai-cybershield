@@ -9,10 +9,13 @@ Reacts based on risk level:
 
 from collections import deque
 from datetime import datetime
+import json
 import os
 import platform
 import subprocess
+import threading
 import time
+import urllib.request
 import psutil
 
 from auth import lock_user, log_event, unlock_all_users
@@ -72,6 +75,55 @@ def _safe_terminate(proc_info):
         return f"Could not terminate {name} (PID {pid}): {exc}"
 
 
+def _send_push_alert(score, reason_text, action_summary):
+    """
+    Send an asynchronous push notification on High risk if configured:
+    - CYBERSHIELD_WEBHOOK_URL (Discord / Slack / custom JSON webhook)
+    - TELEGRAM_BOT_TOKEN + TELEGRAM_CHAT_ID (Telegram Bot API)
+    """
+    webhook_url = os.environ.get("CYBERSHIELD_WEBHOOK_URL", "").strip()
+    tg_token = os.environ.get("TELEGRAM_BOT_TOKEN", "").strip()
+    tg_chat = os.environ.get("TELEGRAM_CHAT_ID", "").strip()
+    if not webhook_url and not (tg_token and tg_chat):
+        return
+
+    message = (
+        f"[AI CyberShield] HIGH RISK ALERT (Score {score}/100)\n"
+        f"Reason: {reason_text}\n"
+        f"Action: {action_summary}"
+    )
+
+    def worker():
+        if webhook_url:
+            try:
+                payload = json.dumps({"content": message, "text": message}).encode()
+                req = urllib.request.Request(
+                    webhook_url,
+                    data=payload,
+                    headers={"Content-Type": "application/json", "User-Agent": "AICyberShield/1.0"},
+                    method="POST",
+                )
+                urllib.request.urlopen(req, timeout=4).close()
+            except Exception:
+                pass
+
+        if tg_token and tg_chat:
+            try:
+                tg_url = f"https://api.telegram.org/bot{tg_token}/sendMessage"
+                payload = json.dumps({"chat_id": tg_chat, "text": message}).encode()
+                req = urllib.request.Request(
+                    tg_url,
+                    data=payload,
+                    headers={"Content-Type": "application/json"},
+                    method="POST",
+                )
+                urllib.request.urlopen(req, timeout=4).close()
+            except Exception:
+                pass
+
+    threading.Thread(target=worker, daemon=True).start()
+
+
 def handle_response(risk_result, detection, snapshot):
     """Execute autonomous response and log events to SQLite."""
     score = risk_result["score"]
@@ -116,6 +168,7 @@ def handle_response(risk_result, detection, snapshot):
     action_summary = " | ".join(taken)
     actions_taken.appendleft({"time": ts, "action": action_summary, "score": score})
     log_event("auto_response", "autonomous", score, level, reason_text, action_summary)
+    _send_push_alert(score, reason_text, action_summary)
 
 
 def manual_unlock(admin_user):
