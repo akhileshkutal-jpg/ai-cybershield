@@ -1,0 +1,458 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <meta name="theme-color" content="#1e3a5f">
+  <title>AI CyberShield</title>
+  <link rel="manifest" href="/manifest.json">
+  <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
+  <style>
+    * { box-sizing: border-box; }
+    body {
+      margin: 0;
+      font-family: "Segoe UI", Arial, sans-serif;
+      background: #f5f6f8;
+      color: #1f2937;
+      font-size: 14px;
+      line-height: 1.45;
+    }
+
+    /* Top bar */
+    .topbar {
+      background: #ffffff;
+      border-bottom: 1px solid #d1d5db;
+      padding: 12px 20px;
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      gap: 12px;
+      flex-wrap: wrap;
+    }
+    .brand {
+      font-size: 17px;
+      font-weight: 600;
+      color: #1e3a5f;
+    }
+    .status-wrap {
+      display: flex;
+      align-items: center;
+      gap: 14px;
+      font-size: 13px;
+      color: #4b5563;
+    }
+    .status-badge {
+      display: inline-flex;
+      align-items: center;
+      gap: 7px;
+      font-weight: 600;
+      color: #1f2937;
+    }
+    .dot {
+      width: 10px;
+      height: 10px;
+      border-radius: 50%;
+      display: inline-block;
+      background: #16a34a;
+    }
+    .dot.Secure { background: #16a34a; }
+    .dot.Warning { background: #d97706; }
+    .dot.Threat { background: #dc2626; }
+
+    /* Main layout */
+    .container {
+      max-width: 1180px;
+      margin: 0 auto;
+      padding: 16px;
+      display: flex;
+      flex-direction: column;
+      gap: 16px;
+    }
+    .cards {
+      display: grid;
+      grid-template-columns: repeat(4, 1fr);
+      gap: 12px;
+    }
+    .charts {
+      display: grid;
+      grid-template-columns: repeat(2, 1fr);
+      gap: 12px;
+    }
+    .panel {
+      background: #ffffff;
+      border: 1px solid #d1d5db;
+      border-radius: 4px;
+      padding: 14px 16px;
+    }
+    .card-label {
+      font-size: 12px;
+      color: #6b7280;
+      margin-bottom: 6px;
+      font-weight: 600;
+    }
+    .card-value {
+      font-size: 24px;
+      font-weight: 600;
+      color: #1e3a5f;
+    }
+    .card-sub {
+      font-size: 12px;
+      color: #6b7280;
+      margin-top: 4px;
+    }
+
+    .panel-title {
+      font-size: 14px;
+      font-weight: 600;
+      color: #1e3a5f;
+      margin: 0 0 10px 0;
+    }
+    .chart-box {
+      position: relative;
+      height: 220px;
+      width: 100%;
+    }
+
+    /* Processes table */
+    .table-scroll {
+      overflow-x: auto;
+      -webkit-overflow-scrolling: touch;
+    }
+    table {
+      width: 100%;
+      border-collapse: collapse;
+      min-width: 640px;
+    }
+    th, td {
+      text-align: left;
+      padding: 9px 10px;
+      border-bottom: 1px solid #e5e7eb;
+      font-size: 13px;
+    }
+    th {
+      color: #4b5563;
+      font-weight: 600;
+      background: #f9fafb;
+    }
+    .trust-pill {
+      display: inline-block;
+      padding: 2px 7px;
+      border-radius: 4px;
+      font-size: 12px;
+      font-weight: 600;
+      border: 1px solid #d1d5db;
+    }
+    .trust-Trusted { color: #166534; background: #f0fdf4; border-color: #bbf7d0; }
+    .trust-Review { color: #92400e; background: #fffbeb; border-color: #fde68a; }
+    .trust-Untrusted { color: #991b1b; background: #fef2f2; border-color: #fecaca; }
+
+    button.btn-terminate {
+      min-height: 44px;
+      padding: 0 12px;
+      background: #ffffff;
+      color: #1e3a5f;
+      border: 1px solid #1e3a5f;
+      border-radius: 4px;
+      font-size: 13px;
+      font-weight: 600;
+      cursor: pointer;
+    }
+    button.btn-terminate:hover {
+      background: #1e3a5f;
+      color: #ffffff;
+    }
+
+    /* Alerts list */
+    .alerts-list {
+      list-style: none;
+      margin: 0;
+      padding: 0;
+      max-height: 300px;
+      overflow-y: auto;
+    }
+    .alert-item {
+      padding: 9px 0;
+      border-bottom: 1px solid #e5e7eb;
+      display: flex;
+      gap: 10px;
+      align-items: baseline;
+      flex-wrap: wrap;
+      font-size: 13px;
+    }
+    .alert-item:last-child { border-bottom: none; }
+    .alert-time {
+      color: #6b7280;
+      font-family: monospace;
+      font-size: 12px;
+    }
+    .sev {
+      font-weight: 600;
+      font-size: 12px;
+      padding: 1px 6px;
+      border-radius: 4px;
+      border: 1px solid #d1d5db;
+    }
+    .sev-Low { color: #1e3a5f; background: #eff6ff; border-color: #bfdbfe; }
+    .sev-Medium { color: #92400e; background: #fffbeb; border-color: #fde68a; }
+    .sev-High { color: #991b1b; background: #fef2f2; border-color: #fecaca; }
+
+    .empty-msg {
+      color: #6b7280;
+      font-size: 13px;
+      margin: 4px 0;
+    }
+
+    /* Mobile responsiveness */
+    @media (max-width: 768px) {
+      .cards { grid-template-columns: 1fr; }
+      .charts { grid-template-columns: 1fr; }
+      .container { padding: 12px; }
+    }
+  </style>
+</head>
+<body>
+  <header class="topbar">
+    <div class="brand">AI CyberShield</div>
+    <div class="status-wrap">
+      <span id="metaInfo">Baseline: 0/60</span>
+      <span class="status-badge">
+        <span id="statusDot" class="dot Secure"></span>
+        <span id="statusText">Secure</span>
+      </span>
+    </div>
+  </header>
+
+  <main class="container">
+    <!-- Summary cards -->
+    <section class="cards">
+      <div class="panel">
+        <div class="card-label">Trust Score</div>
+        <div class="card-value" id="trustVal">--</div>
+        <div class="card-sub" id="trustSub">Device posture</div>
+      </div>
+      <div class="panel">
+        <div class="card-label">CPU</div>
+        <div class="card-value" id="cpuVal">--%</div>
+        <div class="card-sub" id="diskSub">Disk: --%</div>
+      </div>
+      <div class="panel">
+        <div class="card-label">RAM</div>
+        <div class="card-value" id="ramVal">--%</div>
+        <div class="card-sub" id="battSub">Battery: N/A</div>
+      </div>
+      <div class="panel">
+        <div class="card-label">Network</div>
+        <div class="card-value" id="netVal">-- KB/s</div>
+        <div class="card-sub" id="connSub">Connections: --</div>
+      </div>
+    </section>
+
+    <!-- Line charts -->
+    <section class="charts">
+      <div class="panel">
+        <h2 class="panel-title">CPU and RAM (%)</h2>
+        <div class="chart-box"><canvas id="sysChart"></canvas></div>
+      </div>
+      <div class="panel">
+        <h2 class="panel-title">Network Speed (KB/s)</h2>
+        <div class="chart-box"><canvas id="netChart"></canvas></div>
+      </div>
+    </section>
+
+    <!-- Process table -->
+    <section class="panel">
+      <h2 class="panel-title">Top Processes (Zero-Trust)</h2>
+      <div class="table-scroll">
+        <table>
+          <thead>
+            <tr>
+              <th>PID</th>
+              <th>Name</th>
+              <th>CPU</th>
+              <th>RAM</th>
+              <th>Conns</th>
+              <th>Trust Score</th>
+              <th>Action</th>
+            </tr>
+          </thead>
+          <tbody id="procBody">
+            <tr><td colspan="7" class="empty-msg">Waiting for telemetry...</td></tr>
+          </tbody>
+        </table>
+      </div>
+    </section>
+
+    <!-- Behavioral alerts -->
+    <section class="panel">
+      <h2 class="panel-title">Alerts</h2>
+      <ul id="alertsList" class="alerts-list">
+        <li class="empty-msg">No behavioral alerts detected.</li>
+      </ul>
+    </section>
+  </main>
+
+  <script>
+    const MAX_POINTS = 30;
+    const labels = [];
+    const cpuHistory = [];
+    const ramHistory = [];
+    const upHistory = [];
+    const downHistory = [];
+
+    const sysChart = new Chart(document.getElementById("sysChart"), {
+      type: "line",
+      data: {
+        labels,
+        datasets: [
+          { label: "CPU %", data: cpuHistory, borderColor: "#1e3a5f", borderWidth: 2, tension: 0.2, pointRadius: 0 },
+          { label: "RAM %", data: ramHistory, borderColor: "#64748b", borderWidth: 2, tension: 0.2, pointRadius: 0 }
+        ]
+      },
+      options: {
+        responsive: true,
+        maintainAspectRatio: false,
+        animation: false,
+        scales: { y: { min: 0, max: 100 } }
+      }
+    });
+
+    const netChart = new Chart(document.getElementById("netChart"), {
+      type: "line",
+      data: {
+        labels,
+        datasets: [
+          { label: "Download KB/s", data: downHistory, borderColor: "#1e3a5f", borderWidth: 2, tension: 0.2, pointRadius: 0 },
+          { label: "Upload KB/s", data: upHistory, borderColor: "#64748b", borderWidth: 2, tension: 0.2, pointRadius: 0 }
+        ]
+      },
+      options: {
+        responsive: true,
+        maintainAspectRatio: false,
+        animation: false,
+        scales: { y: { beginAtZero: true } }
+      }
+    });
+
+    function escapeHtml(text) {
+      const div = document.createElement("div");
+      div.textContent = text;
+      return div.innerHTML;
+    }
+
+    async function terminateProcess(pid, name) {
+      if (!confirm(`Terminate process "${name}" (PID ${pid})?`)) return;
+      try {
+        const res = await fetch(`/api/terminate/${pid}`, { method: "POST" });
+        const data = await res.json();
+        alert(data.ok ? data.message : `Blocked: ${data.error}`);
+        refreshDashboard();
+      } catch (err) {
+        alert("Request failed while terminating process.");
+      }
+    }
+
+    async function refreshDashboard() {
+      try {
+        const [statsRes, alertsRes] = await Promise.all([
+          fetch("/api/stats"),
+          fetch("/api/alerts")
+        ]);
+        const stats = await statsRes.json();
+        const alerts = await alertsRes.json();
+
+        // Top bar status
+        document.getElementById("statusText").textContent = stats.status;
+        document.getElementById("statusDot").className = `dot ${stats.status}`;
+        document.getElementById("metaInfo").textContent =
+          `Baseline: ${stats.baseline_samples}/60 | ${stats.timestamp}`;
+
+        // Summary cards
+        document.getElementById("trustVal").textContent = `${stats.trust_score}/100`;
+        document.getElementById("trustSub").textContent = `Status: ${stats.status}`;
+        document.getElementById("cpuVal").textContent = `${stats.cpu}%`;
+        document.getElementById("diskSub").textContent = `Disk: ${stats.disk}%`;
+        document.getElementById("ramVal").textContent = `${stats.ram}%`;
+
+        if (stats.battery) {
+          const state = stats.battery.plugged ? "Charging" : "On battery";
+          document.getElementById("battSub").textContent = `Battery: ${stats.battery.percent}% (${state})`;
+        } else {
+          document.getElementById("battSub").textContent = "Battery: Desktop / N/A";
+        }
+
+        document.getElementById("netVal").textContent = `${stats.net_total} KB/s`;
+        document.getElementById("connSub").textContent =
+          `Up ${stats.net_up} | Down ${stats.net_down} | Conns: ${stats.connections}`;
+
+        // Update charts
+        if (labels.length >= MAX_POINTS) {
+          labels.shift();
+          cpuHistory.shift();
+          ramHistory.shift();
+          upHistory.shift();
+          downHistory.shift();
+        }
+        labels.push(stats.timestamp);
+        cpuHistory.push(stats.cpu);
+        ramHistory.push(stats.ram);
+        upHistory.push(stats.net_up);
+        downHistory.push(stats.net_down);
+        sysChart.update();
+        netChart.update();
+
+        // Update process table
+        const procBody = document.getElementById("procBody");
+        if (!stats.processes.length) {
+          procBody.innerHTML = '<tr><td colspan="7" class="empty-msg">No processes reported yet.</td></tr>';
+        } else {
+          procBody.innerHTML = stats.processes.map(p => `
+            <tr>
+              <td>${p.pid}</td>
+              <td title="${escapeHtml(p.path)}">${escapeHtml(p.name)}</td>
+              <td>${p.cpu}%</td>
+              <td>${p.ram}%</td>
+              <td>${p.connections}</td>
+              <td>
+                <span class="trust-pill trust-${p.trust_label}">
+                  ${p.trust_score} (${p.trust_label})
+                </span>
+              </td>
+              <td>
+                <button class="btn-terminate" data-pid="${p.pid}" data-name="${escapeHtml(p.name)}">
+                  Terminate
+                </button>
+              </td>
+            </tr>
+          `).join("");
+        }
+
+        // Update alerts list (newest first)
+        const alertsList = document.getElementById("alertsList");
+        if (!alerts.length) {
+          alertsList.innerHTML = '<li class="empty-msg">No behavioral alerts detected.</li>';
+        } else {
+          alertsList.innerHTML = alerts.map(a => `
+            <li class="alert-item">
+              <span class="alert-time">${escapeHtml(a.time)}</span>
+              <span class="sev sev-${a.severity}">${escapeHtml(a.severity)}</span>
+              <span>${escapeHtml(a.reason)}</span>
+            </li>
+          `).join("");
+        }
+      } catch (err) {
+        console.error("Polling error:", err);
+      }
+    }
+
+    document.getElementById("procBody").addEventListener("click", (e) => {
+      const btn = e.target.closest(".btn-terminate");
+      if (btn) {
+        terminateProcess(Number(btn.dataset.pid), btn.dataset.name);
+      }
+    });
+
+    refreshDashboard();
+    setInterval(refreshDashboard, 2000);
+  </script>
+</body>
+</html>
