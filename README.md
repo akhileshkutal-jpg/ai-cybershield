@@ -2,48 +2,56 @@
 
 Intelligent Autonomous Zero-Trust Cyber Defense Platform with AI Behavioral Threat Intelligence.
 
-This project collects live telemetry from the host device every 2 seconds using `psutil`, learns a rolling behavioral baseline, flags statistical anomalies and suspicious network activity, and scores running processes using a Zero-Trust engine.
+## Project Files
 
-## Files
+- `app.py` — Flask server, 2-second pipeline orchestrator, REST APIs, CSV export, and `0.0.0.0:5050` host startup.
+- `monitor.py` — Live `psutil` telemetry collector (CPU, RAM, disk, network KB/s, connections, top/new processes, remote IP/ports, OS users, failed logins).
+- `detector.py` — Behavioral baseline (~60s / 30 samples), Z-score (`> 3`) anomaly detection, and `scikit-learn` `IsolationForest` (with automatic Z-score fallback).
+- `risk.py` — Configurable risk scoring engine (`0–100` -> Low / Medium / High).
+- `response.py` — Autonomous response (Low: log, Medium: alert, High: terminate unsafe process + firewall IP block/simulate + lock user session) and manual admin unlock.
+- `auth.py` — Zero-Trust access control (`werkzeug` password hashes, `@require_role` per-request check, 10-min idle session timeout, 2-min lock after 3 failed logins) and SQLite `events` logging.
+- `simulate.py` — Safe, self-terminating attack simulations (`cpu_spike`, `failed_logins`, `suspicious_conn`, `full_attack`).
+- `templates/login.html` & `templates/index.html` — Mobile-responsive admin UI and PWA dashboard.
+- `requirements.txt` — `flask`, `psutil`, `werkzeug`, `scikit-learn`.
 
-- `app.py` — Flask server, `psutil` live collector, behavioral z-score detector, Zero-Trust scorer, and REST API.
-- `index.html` — Single-page responsive dashboard and PWA client (vanilla HTML/CSS/JS + Chart.js).
-- `requirements.txt` — Python dependencies (`flask`, `psutil`).
-- `vercel.json` — Vercel Python routing configuration.
-- `README.md` — Setup and architecture notes.
-
-## How to Run
+## Install & Run
 
 1. Install dependencies:
    ```bash
    pip install -r requirements.txt
    ```
-   *(On macOS/Linux if `python` points to Python 2 or isn't aliased, use `pip3` and `python3`.)*
+   *(On macOS/Linux use `pip3` and `python3` if needed.)*
 
-2. Start the server:
+2. Start the platform:
    ```bash
    python app.py
    ```
 
-3. Open the dashboard:
-   - **On your laptop:** open `http://127.0.0.1:5050`
-   - **On your phone (same Wi-Fi):** open the `http://<local-ip>:5050` URL printed in the terminal at startup. You can also use **Add to Home Screen** in your mobile browser to install it as a simple PWA.
+3. Open in browser:
+   - **Laptop:** `http://127.0.0.1:5050`
+   - **Phone (same Wi-Fi):** open the `http://<local-ip>:5050` URL printed in the terminal at startup (and optionally **Add to Home Screen** as a PWA).
 
-*(Note: Port `5050` is used by default to avoid conflicts with macOS AirPlay Receiver on port `5000`. Set `PORT=5000` if needed.)*
+## Default Logins (Zero-Trust Roles)
 
-## Deploy to Vercel
+| Username | Password | Role | Permissions |
+|---|---|---|---|
+| `admin` | `admin123` | `admin` | Full access: dashboard, alerts, logs, CSV export, terminate, simulate, unlock |
+| `user` | `user123` | `user` | View dashboard, processes, actions, and alerts only |
+| `guest` | `guest123` | `guest` | View system status and core metric cards only |
 
-1. Push this folder to a GitHub repository.
-2. Go to [vercel.com](https://vercel.com), click **Add New Project**, and import your repository.
-3. Leave the framework preset as **Other** (Vercel reads `vercel.json` and `requirements.txt` automatically) and click **Deploy**.
+## Demo Scenarios (Admin Only)
 
-*(Note: On Vercel serverless, `psutil` monitors Vercel's cloud container rather than your laptop, and sampling runs on demand per request.)*
+From the **Admin Controls** panel, choose a scenario and click **Simulate Attack**:
+1. **CPU spike (15s)** — Spawns a harmless busy-loop subprocess named `cybershield_sim`.
+2. **Multiple failed logins (5x)** — Records 5 failed logins for `test_user` and locks the account for 2 minutes.
+3. **Suspicious connection (port 4444)** — Opens a harmless local listener/client on port `4444` for 15 seconds.
+4. **Full attack** — Runs all three simultaneously, driving Risk Score to **High (Threat)** and triggering autonomous termination, IP block logging, and session lock.
 
-## How It Works (Viva Notes)
+Click **Unlock** to reset locked accounts and blocked IPs, or **Export CSV** to download `cybershield_events.csv` from SQLite.
 
-- **Rolling Baseline:** The backend stores the last 60 samples (~2 minutes at 2-second intervals) for CPU %, RAM %, network speed (KB/s), and active network connections.
-- **Z-Score Anomaly Detection:** After at least 10 samples are collected, each new reading is compared to the rolling mean (`mean`) and standard deviation (`std`):
-  `z = (value - mean) / std`
-  If `z > 3`, an alert is logged with severity (`Low`, `Medium`, `High`), timestamp, and a plain-English explanation. It also flags newly started processes with 5+ connections and outbound connections to uncommon ports.
-- **Zero-Trust Process Score (0–100):** Every process starts at `100` and loses points for high CPU usage, high connection counts, unknown/untrusted executable paths, or being newly spawned. Processes scoring under `40` are marked **Untrusted**.
-- **Device Trust Score (0–100):** Combines untrusted/review processes and recent alerts into an overall device status (`Secure`, `Warning`, or `Threat`).
+## Architecture & Viva Explanation
+
+- **Behavioral Baseline:** Over the first ~60 seconds (30 samples at 2s intervals), `detector.py` learns mean and standard deviation for CPU, RAM, network speed, and connection count, along with known processes, ports, and login hours.
+- **Z-Score & IsolationForest:** `z = (value - mean) / std` flags readings above `z > 3`. `IsolationForest` provides a multivariate second opinion on `[cpu, ram, net, connections]`.
+- **Risk Score (0–100):** Combines weighted signals (`suspicious_process: +30`, `unusual_network: +25`, `failed_logins: +20`, `abnormal_usage: +25`), capped at 100 (`0–33` Low, `34–66` Medium, `67–100` High).
+- **Zero-Trust:** Sessions are never trusted blindly—every request validates the token, 10-minute inactivity timeout, account lock status, and role via `@require_role`, denying and logging unknown routes or unauthorized roles by default.

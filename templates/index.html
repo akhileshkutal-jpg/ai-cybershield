@@ -1,0 +1,864 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <meta name="theme-color" content="#0f172a">
+  <title>AI CyberShield</title>
+  <link rel="manifest" href="/manifest.json">
+  <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
+  <style>
+    * { box-sizing: border-box; }
+    body {
+      margin: 0;
+      font-family: "Segoe UI", system-ui, -apple-system, sans-serif;
+      background: linear-gradient(135deg, #f0f4ff 0%, #f8fafc 50%, #eef2ff 100%);
+      color: #0f172a;
+      font-size: 14px;
+      line-height: 1.45;
+      min-height: 100vh;
+    }
+
+    @keyframes fadeInUp {
+      from { opacity: 0; transform: translateY(12px); }
+      to { opacity: 1; transform: translateY(0); }
+    }
+    @keyframes pulseRing {
+      0% { transform: scale(0.95); box-shadow: 0 0 0 0 rgba(22, 163, 74, 0.6); }
+      70% { transform: scale(1); box-shadow: 0 0 0 8px rgba(22, 163, 74, 0); }
+      100% { transform: scale(0.95); box-shadow: 0 0 0 0 rgba(22, 163, 74, 0); }
+    }
+    @keyframes pulseWarn {
+      0% { box-shadow: 0 0 0 0 rgba(217, 119, 6, 0.65); }
+      70% { box-shadow: 0 0 0 9px rgba(217, 119, 6, 0); }
+      100% { box-shadow: 0 0 0 0 rgba(217, 119, 6, 0); }
+    }
+    @keyframes pulseThreat {
+      0% { box-shadow: 0 0 0 0 rgba(220, 38, 38, 0.75); }
+      70% { box-shadow: 0 0 0 11px rgba(220, 38, 38, 0); }
+      100% { box-shadow: 0 0 0 0 rgba(220, 38, 38, 0); }
+    }
+
+    .topbar {
+      background: linear-gradient(90deg, #0f172a, #1e3a8a);
+      color: #f8fafc;
+      padding: 12px 20px;
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      flex-wrap: wrap;
+      gap: 10px;
+      box-shadow: 0 4px 16px rgba(15, 23, 42, 0.15);
+      position: sticky;
+      top: 0;
+      z-index: 20;
+    }
+    .brand {
+      font-size: 18px;
+      font-weight: 700;
+      letter-spacing: -0.2px;
+      display: flex;
+      align-items: center;
+      gap: 8px;
+    }
+    .brand-tag {
+      font-size: 11px;
+      font-weight: 600;
+      background: rgba(56, 189, 248, 0.2);
+      color: #7dd3fc;
+      border: 1px solid rgba(125, 211, 252, 0.35);
+      padding: 2px 8px;
+      border-radius: 999px;
+    }
+    .user-bar {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      font-size: 13px;
+      color: #cbd5e1;
+      flex-wrap: wrap;
+    }
+    .user-bar button {
+      background: rgba(255, 255, 255, 0.12);
+      color: #ffffff;
+      border-color: rgba(255, 255, 255, 0.25);
+    }
+    .user-bar button:hover { background: rgba(255, 255, 255, 0.22); }
+    .user-bar button.paused {
+      background: rgba(245, 158, 11, 0.25);
+      border-color: #fbbf24;
+      color: #fef3c7;
+    }
+
+    .container {
+      max-width: 1180px;
+      margin: 0 auto;
+      padding: 18px;
+      display: flex;
+      flex-direction: column;
+      gap: 16px;
+    }
+    .panel {
+      background: rgba(255, 255, 255, 0.94);
+      backdrop-filter: blur(8px);
+      border: 1px solid #dbe4f0;
+      border-radius: 10px;
+      padding: 16px 18px;
+      box-shadow: 0 4px 14px rgba(15, 23, 42, 0.05);
+      transition: transform 0.2s ease, box-shadow 0.2s ease;
+      animation: fadeInUp 0.4s ease-out both;
+    }
+    .panel:hover {
+      transform: translateY(-2px);
+      box-shadow: 0 10px 24px rgba(30, 58, 138, 0.09);
+    }
+
+    .banner { display: flex; flex-direction: column; gap: 10px; }
+    .banner-top {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      flex-wrap: wrap;
+      gap: 12px;
+    }
+    .status-group {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      font-size: 16px;
+      font-weight: 700;
+      flex-wrap: wrap;
+    }
+    .dot {
+      width: 12px;
+      height: 12px;
+      border-radius: 50%;
+      display: inline-block;
+      background: #16a34a;
+      animation: pulseRing 2s infinite;
+    }
+    .dot.Safe { background: #16a34a; animation: pulseRing 2s infinite; }
+    .dot.Warning { background: #d97706; animation: pulseWarn 1.5s infinite; }
+    .dot.Threat { background: #dc2626; animation: pulseThreat 1s infinite; }
+
+    .risk-track {
+      width: 100%;
+      height: 8px;
+      background: #e2e8f0;
+      border-radius: 999px;
+      overflow: hidden;
+    }
+    .risk-fill {
+      height: 100%;
+      width: 4%;
+      border-radius: 999px;
+      background: linear-gradient(90deg, #16a34a, #22c55e);
+      transition: width 0.5s ease, background 0.4s ease;
+    }
+    .risk-fill.Medium { background: linear-gradient(90deg, #d97706, #f59e0b); }
+    .risk-fill.High { background: linear-gradient(90deg, #dc2626, #ef4444); }
+
+    .reasons-box {
+      display: none;
+      margin-top: 4px;
+      padding: 10px 12px;
+      background: #f8fafc;
+      border: 1px solid #e2e8f0;
+      border-radius: 8px;
+      font-size: 13px;
+    }
+    .reasons-box.open { display: block; animation: fadeInUp 0.25s ease; }
+
+    .meta-row {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 8px;
+      font-size: 12px;
+      color: #475569;
+    }
+    .meta-pill {
+      background: #f1f5f9;
+      border: 1px solid #e2e8f0;
+      padding: 4px 10px;
+      border-radius: 999px;
+      font-weight: 600;
+    }
+
+    .cards {
+      display: grid;
+      grid-template-columns: repeat(4, 1fr);
+      gap: 12px;
+    }
+    .card-label {
+      font-size: 12px;
+      font-weight: 700;
+      text-transform: uppercase;
+      letter-spacing: 0.4px;
+      color: #64748b;
+      margin-bottom: 6px;
+    }
+    .card-value {
+      font-size: 26px;
+      font-weight: 700;
+      color: #1e3a8a;
+    }
+    .card-sub {
+      font-size: 12px;
+      color: #64748b;
+      margin-top: 4px;
+    }
+
+    .panel-header {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      flex-wrap: wrap;
+      gap: 10px;
+      margin-bottom: 12px;
+    }
+    .panel-title {
+      font-size: 15px;
+      font-weight: 700;
+      color: #1e3a8a;
+      margin: 0;
+    }
+    .chart-box {
+      position: relative;
+      height: 230px;
+      width: 100%;
+    }
+
+    .controls {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 8px;
+      align-items: center;
+    }
+    input[type="search"], select, button {
+      min-height: 44px;
+      padding: 0 12px;
+      border: 1px solid #cbd5e1;
+      border-radius: 8px;
+      font-size: 13px;
+      font-weight: 600;
+      background: #ffffff;
+      color: #1e3a8a;
+      transition: transform 0.15s ease, box-shadow 0.15s ease, background 0.15s ease, border-color 0.15s ease;
+    }
+    input[type="search"] {
+      font-weight: 400;
+      color: #0f172a;
+      min-width: 180px;
+    }
+    input[type="search"]:focus {
+      outline: none;
+      border-color: #2563eb;
+      box-shadow: 0 0 0 3px rgba(37, 99, 235, 0.12);
+    }
+    select, button { border-color: #1e3a8a; }
+    button { cursor: pointer; }
+    button:hover {
+      transform: translateY(-1px);
+      box-shadow: 0 4px 12px rgba(30, 58, 138, 0.16);
+    }
+    button:active { transform: translateY(0); }
+    button.primary {
+      background: linear-gradient(135deg, #1e3a8a, #2563eb);
+      color: #ffffff;
+      border-color: transparent;
+    }
+    button.chip {
+      border-color: #cbd5e1;
+      color: #475569;
+      background: #f8fafc;
+    }
+    button.chip.active {
+      background: #1e3a8a;
+      color: #ffffff;
+      border-color: #1e3a8a;
+    }
+
+    .table-scroll {
+      overflow-x: auto;
+      -webkit-overflow-scrolling: touch;
+    }
+    table {
+      width: 100%;
+      border-collapse: collapse;
+      min-width: 640px;
+    }
+    th, td {
+      text-align: left;
+      padding: 9px 10px;
+      border-bottom: 1px solid #e2e8f0;
+      font-size: 13px;
+    }
+    th {
+      background: #f8fafc;
+      color: #475569;
+      font-weight: 700;
+    }
+    tbody tr { transition: background 0.2s ease; }
+    tbody tr.clickable { cursor: pointer; }
+    tbody tr:hover { background: #eff6ff; }
+    tr.row-Medium { background: #fffbeb; }
+    tr.row-High { background: #fef2f2; }
+
+    .badge {
+      display: inline-block;
+      padding: 2px 8px;
+      border-radius: 999px;
+      font-size: 12px;
+      font-weight: 600;
+      border: 1px solid #d1d5db;
+    }
+    .badge-Low { color: #1e3a8a; background: #eff6ff; border-color: #bfdbfe; }
+    .badge-Medium { color: #92400e; background: #fffbeb; border-color: #fde68a; }
+    .badge-High { color: #991b1b; background: #fef2f2; border-color: #fecaca; }
+
+    .action-list {
+      list-style: none;
+      margin: 0;
+      padding: 0;
+      max-height: 200px;
+      overflow-y: auto;
+    }
+    .action-list li {
+      padding: 9px 10px;
+      margin-bottom: 6px;
+      border-radius: 6px;
+      background: #f8fafc;
+      border-left: 3px solid #2563eb;
+      font-size: 13px;
+      animation: fadeInUp 0.3s ease-out;
+    }
+    .muted { color: #64748b; font-size: 13px; }
+
+    /* Interactive process inspector modal */
+    .modal-backdrop {
+      display: none;
+      position: fixed;
+      inset: 0;
+      background: rgba(15, 23, 42, 0.55);
+      backdrop-filter: blur(4px);
+      z-index: 50;
+      justify-content: center;
+      align-items: center;
+      padding: 16px;
+    }
+    .modal-backdrop.open { display: flex; }
+    .modal-card {
+      background: #ffffff;
+      border-radius: 10px;
+      max-width: 480px;
+      width: 100%;
+      padding: 20px;
+      box-shadow: 0 20px 40px rgba(0, 0, 0, 0.25);
+      animation: fadeInUp 0.25s ease-out;
+    }
+    .modal-card h3 { margin: 0 0 12px 0; color: #1e3a8a; }
+    .detail-row { margin-bottom: 8px; font-size: 13px; word-break: break-all; }
+
+    /* Toast notification */
+    .toast {
+      position: fixed;
+      bottom: 18px;
+      right: 18px;
+      background: #0f172a;
+      color: #f8fafc;
+      padding: 12px 16px;
+      border-radius: 8px;
+      font-size: 13px;
+      font-weight: 600;
+      box-shadow: 0 10px 25px rgba(0, 0, 0, 0.25);
+      opacity: 0;
+      transform: translateY(12px);
+      pointer-events: none;
+      transition: opacity 0.25s ease, transform 0.25s ease;
+      z-index: 60;
+    }
+    .toast.show { opacity: 1; transform: translateY(0); }
+
+    @media (max-width: 768px) {
+      .cards { grid-template-columns: 1fr; }
+      .container { padding: 12px; }
+      input[type="search"] { width: 100%; }
+    }
+  </style>
+</head>
+<body>
+  <header class="topbar">
+    <div class="brand">
+      <span>AI CyberShield</span>
+      <span class="brand-tag">Zero-Trust Live</span>
+    </div>
+    <div class="user-bar">
+      <span>Signed in as <strong>{{ username }}</strong> ({{ role }})</span>
+      <button type="button" id="pauseBtn" onclick="togglePause()">Pause Live</button>
+      <button type="button" onclick="refresh()">Refresh Now</button>
+      <button type="button" onclick="logout()">Sign Out</button>
+    </div>
+  </header>
+
+  <main class="container">
+    <!-- Status Banner -->
+    <section class="panel banner">
+      <div class="banner-top">
+        <div class="status-group">
+          <span id="statusDot" class="dot Safe"></span>
+          <span>System Status: <span id="statusText">Safe</span></span>
+          <span>| Risk Score: <span id="riskScore">0</span>/100 (<span id="riskLevel">Low</span>)</span>
+          {% if role in ("admin", "user") %}
+          <button type="button" class="chip" onclick="toggleReasons()">Why?</button>
+          {% endif %}
+        </div>
+        <div class="meta-row">
+          <span class="meta-pill" id="baselineInfo">Baseline: 0/30</span>
+          <span class="meta-pill" id="zFlag">Z-Score: Normal</span>
+          <span class="meta-pill" id="isoFlag">IsolationForest: Normal</span>
+          <span class="meta-pill" id="lastTime">--:--:--</span>
+        </div>
+      </div>
+      <div class="risk-track"><div id="riskBar" class="risk-fill"></div></div>
+      <div id="reasonsBox" class="reasons-box">No active risk signals right now.</div>
+    </section>
+
+    <!-- Admin Controls -->
+    {% if role == "admin" %}
+    <section class="panel">
+      <div class="panel-header">
+        <h2 class="panel-title">Admin Controls</h2>
+        <span id="adminMsg" class="muted"></span>
+      </div>
+      <div class="controls">
+        <select id="simMode" aria-label="Simulation Mode">
+          <option value="cpu_spike">CPU spike (15s)</option>
+          <option value="failed_logins">Multiple failed logins (5x)</option>
+          <option value="suspicious_conn">Suspicious connection (port 4444)</option>
+          <option value="full_attack">Full attack (all three)</option>
+        </select>
+        <button type="button" class="primary" onclick="runSimulation()">Simulate Attack</button>
+        <button type="button" onclick="unlockAll()">Unlock</button>
+        <button type="button" onclick="window.location.href='/api/export'">Export CSV</button>
+      </div>
+    </section>
+    {% endif %}
+
+    <!-- 4 Metric Cards -->
+    <section class="cards">
+      <div class="panel">
+        <div class="card-label">CPU</div>
+        <div class="card-value" id="cpuVal">--%</div>
+        <div class="card-sub" id="diskSub">Disk: --%</div>
+      </div>
+      <div class="panel">
+        <div class="card-label">RAM</div>
+        <div class="card-value" id="ramVal">--%</div>
+        <div class="card-sub">Memory usage</div>
+      </div>
+      <div class="panel">
+        <div class="card-label">Network</div>
+        <div class="card-value" id="netVal">-- KB/s</div>
+        <div class="card-sub" id="netSub">Up -- | Down --</div>
+      </div>
+      <div class="panel">
+        <div class="card-label">Active Connections</div>
+        <div class="card-value" id="connVal">--</div>
+        <div class="card-sub">Open inet sockets</div>
+      </div>
+    </section>
+
+    <!-- Live Line Graph with interactive series & window controls -->
+    <section class="panel">
+      <div class="panel-header">
+        <h2 class="panel-title">Live Telemetry (CPU % &amp; Network KB/s)</h2>
+        <div class="controls">
+          <button type="button" class="chip active" id="toggleCpu" onclick="toggleSeries(0, 'toggleCpu')">CPU %</button>
+          <button type="button" class="chip active" id="toggleNet" onclick="toggleSeries(1, 'toggleNet')">Network KB/s</button>
+          <select id="windowSize" aria-label="Chart Window" onchange="changeWindow(this.value)">
+            <option value="15">Last 15</option>
+            <option value="30" selected>Last 30</option>
+            <option value="60">Last 60</option>
+          </select>
+        </div>
+      </div>
+      <div class="chart-box"><canvas id="liveChart"></canvas></div>
+    </section>
+
+    {% if role in ("admin", "user") %}
+    <!-- Autonomous Actions Taken -->
+    <section class="panel">
+      <h2 class="panel-title">Actions Taken</h2>
+      <ul id="actionsList" class="action-list">
+        <li class="muted">No autonomous responses triggered yet.</li>
+      </ul>
+    </section>
+
+    <!-- Recent Alerts Table with Interactive Filter + Search -->
+    <section class="panel">
+      <div class="panel-header">
+        <h2 class="panel-title">Recent Alerts</h2>
+        <div class="controls">
+          <button type="button" class="chip active" onclick="setAlertLevel('All', this)">All</button>
+          <button type="button" class="chip" onclick="setAlertLevel('Low', this)">Low</button>
+          <button type="button" class="chip" onclick="setAlertLevel('Medium', this)">Medium</button>
+          <button type="button" class="chip" onclick="setAlertLevel('High', this)">High</button>
+          <input type="search" id="alertSearch" placeholder="Search alerts..." oninput="renderAlerts()">
+        </div>
+      </div>
+      <div class="table-scroll">
+        <table>
+          <thead>
+            <tr>
+              <th>Time</th>
+              <th>Type</th>
+              <th>Score</th>
+              <th>Level</th>
+              <th>Reason</th>
+              <th>Action</th>
+            </tr>
+          </thead>
+          <tbody id="alertsBody">
+            <tr><td colspan="6" class="muted">No alerts recorded.</td></tr>
+          </tbody>
+        </table>
+      </div>
+    </section>
+
+    <!-- Top Processes Table with Search + Click-to-Inspect -->
+    <section class="panel">
+      <div class="panel-header">
+        <h2 class="panel-title">Top Processes (click a row to inspect)</h2>
+        <input type="search" id="procSearch" placeholder="Filter by name or PID..." oninput="renderProcesses()">
+      </div>
+      <div class="table-scroll">
+        <table>
+          <thead>
+            <tr>
+              <th>PID</th>
+              <th>Name</th>
+              <th>CPU</th>
+              <th>Connections</th>
+              <th>Path</th>
+              {% if role == "admin" %}<th>Action</th>{% endif %}
+            </tr>
+          </thead>
+          <tbody id="procBody">
+            <tr><td colspan="6" class="muted">Loading processes...</td></tr>
+          </tbody>
+        </table>
+      </div>
+    </section>
+    {% endif %}
+  </main>
+
+  <!-- Process Details Modal -->
+  <div id="procModal" class="modal-backdrop" onclick="if(event.target===this) closeModal()">
+    <div class="modal-card">
+      <h3 id="modalTitle">Process Details</h3>
+      <div id="modalBody"></div>
+      <div class="controls" style="margin-top: 14px; justify-content: flex-end;">
+        <button type="button" onclick="closeModal()">Close</button>
+      </div>
+    </div>
+  </div>
+
+  <div id="toast" class="toast"></div>
+
+  <script>
+    const USER_ROLE = "{{ role }}";
+    const labels = [];
+    const cpuData = [];
+    const netData = [];
+    let maxPoints = 30;
+    let isPaused = false;
+    let cachedAlerts = [];
+    let cachedProcs = [];
+    let alertLevelFilter = "All";
+    let lastStatus = "Safe";
+
+    const chart = new Chart(document.getElementById("liveChart"), {
+      type: "line",
+      data: {
+        labels,
+        datasets: [
+          {
+            label: "CPU %",
+            data: cpuData,
+            borderColor: "#1e3a8a",
+            backgroundColor: "rgba(30, 58, 138, 0.1)",
+            fill: true,
+            borderWidth: 2,
+            tension: 0.35,
+            pointRadius: 0
+          },
+          {
+            label: "Network KB/s",
+            data: netData,
+            borderColor: "#0284c7",
+            backgroundColor: "rgba(2, 132, 199, 0.08)",
+            fill: true,
+            borderWidth: 2,
+            tension: 0.35,
+            pointRadius: 0
+          }
+        ]
+      },
+      options: {
+        responsive: true,
+        maintainAspectRatio: false,
+        animation: { duration: 350 },
+        scales: { y: { beginAtZero: true } }
+      }
+    });
+
+    function esc(text) {
+      const d = document.createElement("div");
+      d.textContent = text == null ? "" : String(text);
+      return d.innerHTML;
+    }
+
+    function showToast(msg) {
+      const el = document.getElementById("toast");
+      el.textContent = msg;
+      el.classList.add("show");
+      setTimeout(() => el.classList.remove("show"), 3000);
+    }
+
+    function togglePause() {
+      isPaused = !isPaused;
+      const btn = document.getElementById("pauseBtn");
+      btn.textContent = isPaused ? "Resume Live" : "Pause Live";
+      btn.classList.toggle("paused", isPaused);
+      showToast(isPaused ? "Live polling paused." : "Live polling resumed.");
+    }
+
+    function toggleReasons() {
+      document.getElementById("reasonsBox").classList.toggle("open");
+    }
+
+    function toggleSeries(index, btnId) {
+      const hidden = !chart.isDatasetVisible(index);
+      chart.setDatasetVisibility(index, hidden);
+      chart.update();
+      document.getElementById(btnId).classList.toggle("active", hidden);
+    }
+
+    function changeWindow(val) {
+      maxPoints = Number(val);
+      while (labels.length > maxPoints) {
+        labels.shift();
+        cpuData.shift();
+        netData.shift();
+      }
+      chart.update();
+    }
+
+    function setAlertLevel(level, btn) {
+      alertLevelFilter = level;
+      btn.parentElement.querySelectorAll("button.chip").forEach(b => b.classList.remove("active"));
+      btn.classList.add("active");
+      renderAlerts();
+    }
+
+    function renderAlerts() {
+      const body = document.getElementById("alertsBody");
+      if (!body) return;
+      const q = (document.getElementById("alertSearch")?.value || "").toLowerCase();
+      const filtered = cachedAlerts.filter(a => {
+        if (alertLevelFilter !== "All" && a.level !== alertLevelFilter) return false;
+        if (q && !`${a.event_type} ${a.reason} ${a.action_taken} ${a.source}`.toLowerCase().includes(q)) return false;
+        return true;
+      });
+      body.innerHTML = filtered.length
+        ? filtered.map(a => `
+            <tr class="row-${esc(a.level)}">
+              <td>${esc(a.timestamp)}</td>
+              <td>${esc(a.event_type)}</td>
+              <td>${a.risk_score}</td>
+              <td><span class="badge badge-${esc(a.level)}">${esc(a.level)}</span></td>
+              <td>${esc(a.reason)}</td>
+              <td>${esc(a.action_taken)}</td>
+            </tr>
+          `).join("")
+        : '<tr><td colspan="6" class="muted">No matching alerts.</td></tr>';
+    }
+
+    function renderProcesses() {
+      const body = document.getElementById("procBody");
+      if (!body) return;
+      const q = (document.getElementById("procSearch")?.value || "").toLowerCase();
+      const filtered = cachedProcs.filter(p =>
+        !q || `${p.pid} ${p.name} ${p.path}`.toLowerCase().includes(q)
+      );
+      body.innerHTML = filtered.length
+        ? filtered.map(p => `
+            <tr class="clickable" data-pid="${p.pid}">
+              <td>${p.pid}</td>
+              <td>${esc(p.name)}</td>
+              <td>${p.cpu}%</td>
+              <td>${p.connections}</td>
+              <td>${esc(p.path)}</td>
+              ${USER_ROLE === "admin"
+                ? `<td><button type="button" data-pid="${p.pid}" data-name="${esc(p.name)}" class="btn-term">Terminate</button></td>`
+                : ""}
+            </tr>
+          `).join("")
+        : '<tr><td colspan="6" class="muted">No matching processes.</td></tr>';
+    }
+
+    function openModal(proc) {
+      document.getElementById("modalTitle").textContent = `${proc.name} (PID ${proc.pid})`;
+      document.getElementById("modalBody").innerHTML = `
+        <div class="detail-row"><strong>CPU Usage:</strong> ${proc.cpu}%</div>
+        <div class="detail-row"><strong>Active Connections:</strong> ${proc.connections}</div>
+        <div class="detail-row"><strong>Executable Path:</strong> ${esc(proc.path)}</div>
+      `;
+      document.getElementById("procModal").classList.add("open");
+    }
+
+    function closeModal() {
+      document.getElementById("procModal").classList.remove("open");
+    }
+
+    async function logout() {
+      await fetch("/logout", { method: "POST" });
+      window.location.href = "/login";
+    }
+
+    async function runSimulation() {
+      const mode = document.getElementById("simMode").value;
+      const msgEl = document.getElementById("adminMsg");
+      const res = await fetch("/api/simulate", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ mode })
+      });
+      const data = await res.json();
+      const msg = data.message || data.error || "";
+      msgEl.textContent = msg;
+      showToast(msg);
+      refresh();
+    }
+
+    async function unlockAll() {
+      const msgEl = document.getElementById("adminMsg");
+      const res = await fetch("/api/unlock", { method: "POST" });
+      const data = await res.json();
+      const msg = data.message || data.error || "";
+      msgEl.textContent = msg;
+      showToast(msg);
+      refresh();
+    }
+
+    async function terminatePid(pid, name) {
+      if (!confirm(`Terminate ${name} (PID ${pid})?`)) return;
+      const res = await fetch(`/api/terminate/${pid}`, { method: "POST" });
+      const data = await res.json();
+      showToast(data.ok ? data.message : `Blocked: ${data.error}`);
+      refresh();
+    }
+
+    async function refresh() {
+      try {
+        const statsRes = await fetch("/api/stats");
+        if (statsRes.status === 401) {
+          window.location.href = "/login";
+          return;
+        }
+        const stats = await statsRes.json();
+
+        if (stats.status !== lastStatus) {
+          showToast(`System status changed to ${stats.status}`);
+          lastStatus = stats.status;
+        }
+
+        document.getElementById("statusText").textContent = stats.status;
+        document.getElementById("statusDot").className = `dot ${stats.status}`;
+        document.getElementById("riskScore").textContent = stats.risk_score;
+        document.getElementById("riskLevel").textContent = stats.risk_level;
+
+        const riskBar = document.getElementById("riskBar");
+        riskBar.style.width = `${Math.max(4, stats.risk_score)}%`;
+        riskBar.className = `risk-fill ${stats.risk_level}`;
+
+        const reasonsBox = document.getElementById("reasonsBox");
+        if (reasonsBox) {
+          const rList = stats.reasons || [];
+          reasonsBox.innerHTML = rList.length
+            ? rList.map(r => `<div>• ${esc(r)}</div>`).join("")
+            : "No active risk signals right now.";
+        }
+
+        document.getElementById("baselineInfo").textContent = stats.baseline_ready
+          ? "Baseline: Learned"
+          : `Baseline: ${stats.baseline_count}/${stats.baseline_target}`;
+        document.getElementById("zFlag").textContent = `Z-Score: ${stats.z_anomaly ? "Anomaly" : "Normal"}`;
+        document.getElementById("isoFlag").textContent =
+          stats.iso_anomaly === "N/A"
+            ? "IsolationForest: N/A"
+            : `IsolationForest: ${stats.iso_anomaly ? "Anomaly" : "Normal"}`;
+        document.getElementById("lastTime").textContent = stats.timestamp;
+
+        document.getElementById("cpuVal").textContent = `${stats.cpu}%`;
+        document.getElementById("diskSub").textContent = `Disk: ${stats.disk}%`;
+        document.getElementById("ramVal").textContent = `${stats.ram}%`;
+        document.getElementById("netVal").textContent = `${stats.net_total} KB/s`;
+        document.getElementById("netSub").textContent = `Up ${stats.net_up} | Down ${stats.net_down}`;
+        document.getElementById("connVal").textContent = stats.connections;
+
+        if (labels.length >= maxPoints) {
+          labels.shift();
+          cpuData.shift();
+          netData.shift();
+        }
+        labels.push(stats.timestamp);
+        cpuData.push(stats.cpu);
+        netData.push(stats.net_total);
+        chart.update();
+
+        if (USER_ROLE === "admin" || USER_ROLE === "user") {
+          const actionsEl = document.getElementById("actionsList");
+          const acts = stats.actions_taken || [];
+          actionsEl.innerHTML = acts.length
+            ? acts.map(a => `<li><strong>${esc(a.time)}</strong> — ${esc(a.action)}</li>`).join("")
+            : '<li class="muted">No autonomous responses triggered yet.</li>';
+
+          cachedProcs = stats.top_processes || [];
+          renderProcesses();
+
+          const alertsRes = await fetch("/api/alerts");
+          if (alertsRes.ok) {
+            cachedAlerts = await alertsRes.json();
+            renderAlerts();
+          }
+        }
+      } catch (err) {
+        console.error(err);
+      }
+    }
+
+    const procTable = document.getElementById("procBody");
+    if (procTable) {
+      procTable.addEventListener("click", (e) => {
+        const btn = e.target.closest(".btn-term");
+        if (btn) {
+          e.stopPropagation();
+          terminatePid(Number(btn.dataset.pid), btn.dataset.name);
+          return;
+        }
+        const row = e.target.closest("tr.clickable");
+        if (row) {
+          const proc = cachedProcs.find(p => p.pid === Number(row.dataset.pid));
+          if (proc) openModal(proc);
+        }
+      });
+    }
+
+    refresh();
+    setInterval(() => {
+      if (!isPaused) refresh();
+    }, 2000);
+  </script>
+</body>
+</html>
