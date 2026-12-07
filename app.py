@@ -213,14 +213,20 @@ def init_collector():
     global collector_initialized, prev_net, prev_time
     if collector_initialized:
         return
-    psutil.cpu_percent(interval=0.1)
-    for proc in psutil.process_iter(["pid"]):
-        known_pids.add(proc.info["pid"])
-        try:
-            proc.cpu_percent(interval=None)
-        except (psutil.NoSuchProcess, psutil.AccessDenied, psutil.ZombieProcess):
-            pass
-    prev_net = psutil.net_io_counters()
+    try:
+        psutil.cpu_percent(interval=0.1)
+        for proc in psutil.process_iter(["pid"]):
+            known_pids.add(proc.info["pid"])
+            try:
+                proc.cpu_percent(interval=None)
+            except Exception:
+                pass
+    except Exception:
+        pass
+    try:
+        prev_net = psutil.net_io_counters()
+    except Exception:
+        prev_net = None
     prev_time = time.time()
     collector_initialized = True
 
@@ -234,33 +240,50 @@ def collect_sample():
 
     now = time.time()
     elapsed = max(now - prev_time, 0.1)
-    last_sample_time = now
 
-    # 1. Collect core device telemetry
-    cpu_pct = round(psutil.cpu_percent(interval=None), 1)
-    ram_pct = round(psutil.virtual_memory().percent, 1)
-    disk_pct = round(psutil.disk_usage("/").percent, 1)
+    # 1. Collect core device telemetry (guarded for restricted cloud containers)
+    try:
+        cpu_pct = round(psutil.cpu_percent(interval=None), 1)
+    except Exception:
+        cpu_pct = 0.0
 
-    curr_net = psutil.net_io_counters()
-    net_up = round((curr_net.bytes_sent - prev_net.bytes_sent) / elapsed / 1024, 1)
-    net_down = round((curr_net.bytes_recv - prev_net.bytes_recv) / elapsed / 1024, 1)
-    net_up = max(0.0, net_up)
-    net_down = max(0.0, net_down)
+    try:
+        ram_pct = round(psutil.virtual_memory().percent, 1)
+    except Exception:
+        ram_pct = 0.0
+
+    try:
+        disk_pct = round(psutil.disk_usage("/").percent, 1)
+    except Exception:
+        disk_pct = 0.0
+
+    net_up = 0.0
+    net_down = 0.0
+    try:
+        curr_net = psutil.net_io_counters()
+        if curr_net is not None and prev_net is not None:
+            net_up = max(0.0, round((curr_net.bytes_sent - prev_net.bytes_sent) / elapsed / 1024, 1))
+            net_down = max(0.0, round((curr_net.bytes_recv - prev_net.bytes_recv) / elapsed / 1024, 1))
+        prev_net = curr_net
+    except Exception:
+        pass
     net_total = round(net_up + net_down, 1)
-    prev_net = curr_net
     prev_time = now
 
-    batt_info = psutil.sensors_battery()
     battery = None
-    if batt_info is not None:
-        battery = {
-            "percent": round(batt_info.percent),
-            "plugged": bool(batt_info.power_plugged),
-        }
+    try:
+        batt_info = psutil.sensors_battery()
+        if batt_info is not None:
+            battery = {
+                "percent": round(batt_info.percent),
+                "plugged": bool(batt_info.power_plugged),
+            }
+    except Exception:
+        battery = None
 
     # 2. Gather per-process metrics and network connections
     # Use psutil.net_connections when permitted; fall back to per-process
-    # queries on systems (such as macOS) where global inspection requires root.
+    # queries on systems (such as macOS or containers) where global inspection is restricted.
     total_connections = 0
     global_conns_ok = False
     proc_conn_map = {}
@@ -272,14 +295,19 @@ def collect_sample():
         for conn in all_conns:
             if conn.pid:
                 proc_conn_map.setdefault(conn.pid, []).append(conn)
-    except (psutil.AccessDenied, PermissionError):
+    except Exception:
         global_conns_ok = False
 
     processes_list = []
     uncommon_port_hits = []
     new_high_conn_procs = []
 
-    for proc in psutil.process_iter(["pid", "name", "cpu_percent", "memory_percent", "exe"]):
+    try:
+        proc_iter = psutil.process_iter(["pid", "name", "cpu_percent", "memory_percent", "exe"])
+    except Exception:
+        proc_iter = []
+
+    for proc in proc_iter:
         try:
             info = proc.info
             pid = info["pid"]
@@ -297,7 +325,7 @@ def collect_sample():
                 try:
                     p_conns = proc.net_connections(kind="inet")
                     total_connections += len(p_conns)
-                except (psutil.AccessDenied, psutil.NoSuchProcess, psutil.ZombieProcess):
+                except Exception:
                     p_conns = []
 
             conn_count = len(p_conns)
@@ -328,7 +356,7 @@ def collect_sample():
                 "trust_label": trust_label,
                 "is_new": is_new,
             })
-        except (psutil.NoSuchProcess, psutil.AccessDenied, psutil.ZombieProcess):
+        except Exception:
             continue
 
     # Sort by CPU descending and keep top 10
@@ -386,6 +414,7 @@ def collect_sample():
             "baseline_samples": len(baselines["cpu"]),
             "processes": top_processes,
         })
+        last_sample_time = time.time()
 
 
 def collect_telemetry_loop():
