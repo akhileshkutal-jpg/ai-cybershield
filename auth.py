@@ -17,7 +17,11 @@ import time
 from flask import jsonify, request
 from werkzeug.security import check_password_hash, generate_password_hash
 
-DB_PATH = os.path.join(os.path.dirname(os.path.abspath(__file__)), "cybershield.db")
+DB_PATH = (
+    "/tmp/cybershield.db"
+    if os.environ.get("VERCEL")
+    else os.path.join(os.path.dirname(os.path.abspath(__file__)), "cybershield.db")
+)
 SESSION_TIMEOUT = 600   # 10 minutes of inactivity
 LOCK_DURATION = 120     # 2 minutes account lock after 3 failed logins
 MAX_FAILED = 3

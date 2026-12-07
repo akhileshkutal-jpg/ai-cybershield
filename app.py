@@ -33,6 +33,7 @@ app = Flask(__name__)
 PORT = int(os.environ.get("PORT", 5050))
 
 state_lock = threading.Lock()
+last_sample_time = 0.0
 monitor = LiveMonitor()
 detector = BehavioralDetector()
 
@@ -73,6 +74,7 @@ def get_local_ip():
 
 def run_pipeline_once():
     """Execute one full Monitor -> Detect -> Risk -> Response cycle."""
+    global last_sample_time
     snapshot = monitor.collect()
     detection = detector.analyze(snapshot)
     risk = calculate_risk(detection, snapshot["failed_logins"])
@@ -107,6 +109,7 @@ def run_pipeline_once():
             "top_processes": snapshot["top_processes"],
             "users": snapshot["users"],
         })
+    last_sample_time = time.time()
 
 
 def background_loop():
@@ -174,6 +177,8 @@ def index():
 @require_role("admin", "user", "guest")
 def api_stats():
     """Return live metrics; least privilege limits what guest receives."""
+    if time.time() - last_sample_time >= 1.5:
+        run_pipeline_once()
     role = request.current_user["role"]
     with state_lock:
         payload = {

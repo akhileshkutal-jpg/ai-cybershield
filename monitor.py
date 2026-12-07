@@ -17,32 +17,53 @@ class LiveMonitor:
     def __init__(self):
         self.cpu_cores = psutil.cpu_count() or 1
         self.prev_pids = set()
-        self.prev_net = psutil.net_io_counters()
+        try:
+            self.prev_net = psutil.net_io_counters()
+        except Exception:
+            self.prev_net = None
         self.prev_time = time.time()
 
         # Prime psutil CPU counters
-        psutil.cpu_percent(interval=None)
-        for proc in psutil.process_iter(["pid"]):
-            self.prev_pids.add(proc.info["pid"])
-            try:
-                proc.cpu_percent(interval=None)
-            except Exception:
-                pass
+        try:
+            psutil.cpu_percent(interval=None)
+            for proc in psutil.process_iter(["pid"]):
+                self.prev_pids.add(proc.info["pid"])
+                try:
+                    proc.cpu_percent(interval=None)
+                except Exception:
+                    pass
+        except Exception:
+            pass
 
     def collect(self):
         """Collect one live telemetry snapshot from the host device."""
         now = time.time()
         elapsed = max(now - self.prev_time, 0.1)
 
-        cpu_pct = round(psutil.cpu_percent(interval=None), 1)
-        ram_pct = round(psutil.virtual_memory().percent, 1)
-        disk_pct = round(psutil.disk_usage("/").percent, 1)
+        try:
+            cpu_pct = round(psutil.cpu_percent(interval=None), 1)
+        except Exception:
+            cpu_pct = 0.0
+        try:
+            ram_pct = round(psutil.virtual_memory().percent, 1)
+        except Exception:
+            ram_pct = 0.0
+        try:
+            disk_pct = round(psutil.disk_usage("/").percent, 1)
+        except Exception:
+            disk_pct = 0.0
 
-        curr_net = psutil.net_io_counters()
-        net_up = max(0.0, round((curr_net.bytes_sent - self.prev_net.bytes_sent) / elapsed / 1024, 1))
-        net_down = max(0.0, round((curr_net.bytes_recv - self.prev_net.bytes_recv) / elapsed / 1024, 1))
+        net_up = 0.0
+        net_down = 0.0
+        try:
+            curr_net = psutil.net_io_counters()
+            if curr_net is not None and self.prev_net is not None:
+                net_up = max(0.0, round((curr_net.bytes_sent - self.prev_net.bytes_sent) / elapsed / 1024, 1))
+                net_down = max(0.0, round((curr_net.bytes_recv - self.prev_net.bytes_recv) / elapsed / 1024, 1))
+            self.prev_net = curr_net
+        except Exception:
+            pass
         net_total = round(net_up + net_down, 1)
-        self.prev_net = curr_net
         self.prev_time = now
 
         # Try global connection table; fall back to per-process on macOS/restricted OS
