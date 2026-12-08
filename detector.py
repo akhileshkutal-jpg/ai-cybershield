@@ -7,8 +7,10 @@ Behavioral Baseline & Anomaly Detection (detector.py)
 """
 
 from collections import deque
-from datetime import datetime
+from datetime import datetime, timedelta, timezone
 import math
+
+APP_TZ = timezone(timedelta(hours=5, minutes=30))
 
 try:
     from sklearn.ensemble import IsolationForest
@@ -34,7 +36,7 @@ class BehavioralDetector:
         self.feature_rows = deque(maxlen=60)
         self.known_processes = set()
         self.known_ports = set(COMMON_PORTS)
-        self.usual_hours = {datetime.now().hour}
+        self.usual_hours = {datetime.now(APP_TZ).hour}
         self.iso_model = None
         self.baseline_ready = False
 
@@ -47,7 +49,7 @@ class BehavioralDetector:
 
     def check_login_hour(self, username):
         """Flag logins outside learned usual hours once baseline is ready."""
-        hour = datetime.now().hour
+        hour = datetime.now(APP_TZ).hour
         if not self.baseline_ready:
             self.usual_hours.add(hour)
             return None

@@ -8,7 +8,6 @@ Reacts based on risk level:
 """
 
 from collections import deque
-from datetime import datetime
 import json
 import os
 import platform
@@ -18,7 +17,7 @@ import time
 import urllib.request
 import psutil
 
-from auth import lock_user, log_event, unlock_all_users
+from auth import lock_user, log_event, now_local, unlock_all_users
 
 # System-critical processes that must NEVER be terminated
 PROTECTED_NAMES = {
@@ -143,7 +142,7 @@ def handle_response(risk_result, detection, snapshot):
         return
     last_response_time[cooldown_key] = now
 
-    ts = datetime.now().strftime("%H:%M:%S")
+    ts = now_local().strftime("%H:%M:%S")
 
     if level == "Low":
         log_event("anomaly", "system", score, level, reason_text, "Logged only")
@@ -180,6 +179,6 @@ def manual_unlock(admin_user):
     count_ips = len(blocked_ips)
     blocked_ips.clear()
     msg = f"Admin '{admin_user}' unlocked accounts and cleared {count_ips} blocked IP(s)"
-    actions_taken.appendleft({"time": datetime.now().strftime("%H:%M:%S"), "action": msg, "score": 0})
+    actions_taken.appendleft({"time": now_local().strftime("%H:%M:%S"), "action": msg, "score": 0})
     log_event("admin_unlock", admin_user, 0, "Low", "Manual admin unlock", msg)
     return msg

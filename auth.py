@@ -6,7 +6,7 @@ Zero-Trust Access Control & SQLite Event Logging (auth.py)
 - Expires idle sessions after 10 minutes.
 """
 
-from datetime import datetime
+from datetime import datetime, timedelta, timezone
 from functools import wraps
 import os
 import secrets
@@ -91,9 +91,17 @@ def init_db():
         conn.close()
 
 
+APP_TZ = timezone(timedelta(hours=5, minutes=30))
+
+
+def now_local():
+    """Return current time in IST (UTC+05:30) so cloud hosts match local time."""
+    return datetime.now(APP_TZ)
+
+
 def log_event(event_type, source, risk_score, level, reason, action_taken):
     """Persist an alert, response, failed login, or denied request to SQLite."""
-    ts = datetime.now().strftime("%Y-%m-%d %H:%M:%S")
+    ts = now_local().strftime("%Y-%m-%d %H:%M:%S")
     with db_lock:
         conn = get_db()
         conn.execute(

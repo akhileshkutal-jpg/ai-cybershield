@@ -4,7 +4,6 @@ Flow: Monitor -> Baseline -> Detect Anomaly -> Risk Score -> Zero-Trust Decision
 """
 
 import csv
-from datetime import datetime
 import io
 import os
 import socket
@@ -22,6 +21,7 @@ from auth import (
     log_event,
     logout_current,
     make_session_token,
+    now_local,
     require_role,
 )
 from detector import BehavioralDetector
@@ -90,7 +90,7 @@ def run_pipeline_once():
 
     with state_lock:
         latest_state.update({
-            "timestamp": datetime.now().strftime("%H:%M:%S"),
+            "timestamp": now_local().strftime("%H:%M:%S"),
             "status": sys_status,
             "risk_score": risk["score"],
             "risk_level": risk["level"],
